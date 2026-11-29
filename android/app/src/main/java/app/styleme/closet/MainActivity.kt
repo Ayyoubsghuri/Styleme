@@ -60,6 +60,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
         Store.init(this)
+        app.styleme.closet.shop.Catalog.init(this)
+        app.styleme.closet.shop.NetImages.init(this)
+        app.styleme.closet.shop.Studio.init(this)
+        app.styleme.closet.shop.ShopState.init(this) // after Store: looks can hold closet pieces
         handleShare(intent)
         setContent {
             StyleMeTheme {

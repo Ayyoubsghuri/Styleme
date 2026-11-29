@@ -63,10 +63,13 @@ fun rememberBitmap(vararg keys: Any?, load: () -> Bitmap?): Bitmap? {
 }
 
 @Composable
-fun Bmp(bitmap: Bitmap?, modifier: Modifier = Modifier, scale: ContentScale = ContentScale.Fit) {
-    if (bitmap != null) Image(bitmap.asImageBitmap(), null, modifier, contentScale = scale)
+fun Bmp(bitmap: Bitmap?, modifier: Modifier = Modifier, scale: ContentScale = ContentScale.Fit, colorFilter: androidx.compose.ui.graphics.ColorFilter? = null) {
+    if (bitmap != null) Image(bitmap.asImageBitmap(), null, modifier, contentScale = scale, colorFilter = colorFilter)
     else Box(modifier)
 }
+
+/** Multiplying by the tile colour makes a store photo's white backdrop melt into the grey tile. */
+val OnTile = androidx.compose.ui.graphics.ColorFilter.tint(Ink.Tile, androidx.compose.ui.graphics.BlendMode.Multiply)
 
 /** Soft grey product tile, like a store listing. */
 val TileBrush = Brush.verticalGradient(listOf(Ink.TileTop, Ink.Tile))

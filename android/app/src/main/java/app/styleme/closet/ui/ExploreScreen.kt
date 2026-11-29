@@ -93,10 +93,10 @@ fun ExploreScreen() {
             Column(Modifier.statusBarsPadding()) {
                 // Header: script wordmark + search / bag / menu
                 Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("StyleMe", style = Type.logo, modifier = Modifier.padding(top = 6.dp))
+                    Text("My closet", style = Type.h1)
                     Spacer(Modifier.weight(1f))
                     IconTap(Ic.Search, { searching = !searching; if (!searching) query = "" })
-                    IconTap(Ic.Bag, { ExploreState.tab = ClosetTab.Wishlist.ordinal; ExploreState.category = null })
+                    IconTap(Ic.Bag, { Nav.go(Screen.LookBuilder) })
                     IconTap(Ic.Menu, { Nav.go(Screen.Profile) })
                 }
                 if (searching) {

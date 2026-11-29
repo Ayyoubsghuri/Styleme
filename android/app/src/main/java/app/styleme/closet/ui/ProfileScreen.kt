@@ -61,6 +61,8 @@ fun ProfileScreen() {
                 Stat("${Store.tops().size * Store.bottoms().size}", "Looks", Modifier.weight(1f))
             }
             Spacer(Modifier.height(26.dp))
+            Connections()
+            Spacer(Modifier.height(26.dp))
             Text("Shoot like a studio", style = Type.h2)
             Spacer(Modifier.height(10.dp))
             listOf(
@@ -75,7 +77,7 @@ fun ProfileScreen() {
                 }
             }
             Spacer(Modifier.height(24.dp))
-            MenuRow("Load the demo closet", "Studio-mannequin photos to play with") { scope.launch { Store.loadDemo(); Toasts.show("Demo closet ready"); Nav.tab(Screen.Tab.Explore) } }
+            MenuRow("Load the demo closet", "Studio-mannequin photos to play with") { scope.launch { Store.loadDemo(); Toasts.show("Demo closet ready"); Nav.tab(Screen.Tab.Closet) } }
             MenuRow("Erase everything", "Deletes every photo and look on this phone", danger = true) { erase = true }
             Spacer(Modifier.height(24.dp))
             Text("Everything stays on your phone. No account, no upload.", style = Type.small, modifier = Modifier.padding(bottom = 24.dp))
@@ -84,7 +86,7 @@ fun ProfileScreen() {
     if (erase) {
         AlertDialog(
             onDismissRequest = { erase = false },
-            confirmButton = { TextButton({ erase = false; Store.eraseAll(); Nav.tab(Screen.Tab.Explore); Toasts.show("Closet erased") }) { Text("Erase", style = Type.label.copy(color = Color(0xFFD92D20))) } },
+            confirmButton = { TextButton({ erase = false; Store.eraseAll(); Nav.tab(Screen.Tab.Shop); Toasts.show("Closet erased") }) { Text("Erase", style = Type.label.copy(color = Color(0xFFD92D20))) } },
             dismissButton = { TextButton({ erase = false }) { Text("Cancel", style = Type.label.copy(color = Ink.Muted)) } },
             title = { Text("Erase everything?", style = Type.h2) },
             text = { Text("This can't be undone.", style = Type.small) },
@@ -113,4 +115,41 @@ private fun MenuRow(title: String, sub: String, danger: Boolean = false, onClick
         }
         Icon(Ic.Forward, size = 18.dp, tint = Ink.Faint)
     }
+}
+
+/** Store catalog key and the desktop try-on studio. */
+@Composable
+private fun Connections() {
+    val scope = rememberCoroutineScope()
+    var key by remember { mutableStateOf(app.styleme.closet.shop.Catalog.apiKey) }
+    var studio by remember { mutableStateOf(app.styleme.closet.shop.Studio.address) }
+    var studioState by remember { mutableStateOf<String?>(null) }
+    Text("Stores & AI studio", style = Type.h2)
+    Spacer(Modifier.height(12.dp))
+    Eyebrow("Channel3 API key (store products)")
+    Spacer(Modifier.height(8.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Field(key, { key = it }, "Paste your key from channel3.ai", Modifier.weight(1f))
+        Spacer(Modifier.width(8.dp))
+        PillButton("Save", { app.styleme.closet.shop.Catalog.apiKey = key; Toasts.show(if (key.isBlank()) "Store disconnected" else "Store connected") }, dark = true, height = 50.dp)
+    }
+    Spacer(Modifier.height(16.dp))
+    Eyebrow("StyleMe Studio address (desktop try-on)")
+    Spacer(Modifier.height(8.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Field(studio, { studio = it }, "e.g. 192.168.1.20:8765", Modifier.weight(1f))
+        Spacer(Modifier.width(8.dp))
+        PillButton("Test", {
+            app.styleme.closet.shop.Studio.address = studio
+            studio = app.styleme.closet.shop.Studio.address
+            studioState = "Checking…"
+            scope.launch {
+                val h = app.styleme.closet.shop.Studio.health()
+                studioState = if (h.ok) "Connected · ${h.model} on ${h.device}" else h.error
+            }
+        }, dark = true, height = 50.dp)
+    }
+    studioState?.let { Spacer(Modifier.height(6.dp)); Text(it, style = Type.small.copy(color = Ink.Text)) }
+    Spacer(Modifier.height(4.dp))
+    Text("Run StyleMe Studio on a PC with an NVIDIA GPU on the same Wi-Fi; it shows this address on screen.", style = Type.small)
 }

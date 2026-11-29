@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>StyleMe Studio</title>
+<style>
+  :root { --bg:#f6f6f7; --card:#fff; --ink:#0b0b0b; --muted:#6e6e73; --faint:#a1a1a6; --line:#e7e7ea; --tile:#f1f1f2; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font: 15px/1.45 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display:flex; align-items:center; gap:18px; padding:18px 28px; }
+  .logo { font: italic 600 30px/1 "Snell Roundhand", "Brush Script MT", cursive; letter-spacing:-.5px; }
+  .pill { border-radius:999px; padding:8px 14px; background:var(--card); border:1px solid var(--line); font-size:13px; color:var(--muted); }
+  .pill b { color:var(--ink); }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:#a1a1a6; margin-right:6px; vertical-align:1px; }
+  .dot.ok { background:#12b76a; } .dot.err { background:#f04438; }
+  main { display:grid; grid-template-columns: 320px 1fr 260px; gap:20px; padding:0 28px 28px; }
+  .card { background:var(--card); border-radius:24px; padding:20px; box-shadow:0 1px 0 rgba(0,0,0,.03); }
+  h2 { font-size:12px; letter-spacing:.18em; text-transform:uppercase; color:var(--muted); font-weight:600; margin:0 0 12px; }
+  .drop { display:flex; align-items:center; gap:12px; padding:10px; border-radius:16px; border:1px dashed var(--line); margin-bottom:10px; cursor:pointer; background:#fff; }
+  .drop:hover { border-color:#bbb; }
+  .drop .thumb { width:62px; height:62px; border-radius:12px; background:var(--tile) center/contain no-repeat; flex:none; }
+  .drop .t { font-weight:600; } .drop .s { font-size:13px; color:var(--muted); }
+  .drop input { display:none; }
+  .row { display:flex; gap:8px; align-items:center; margin:10px 0; }
+  select, input[type=range] { width:100%; }
+  select { padding:10px 12px; border-radius:12px; border:1px solid var(--line); background:#fff; font:inherit; }
+  button { width:100%; border:0; border-radius:999px; padding:16px; font:600 16px Inter, system-ui, sans-serif; background:var(--ink); color:#fff; cursor:pointer; margin-top:10px; }
+  button:disabled { opacity:.45; cursor:default; }
+  .stage { position:relative; display:flex; align-items:center; justify-content:center; min-height:72vh; background:linear-gradient(#ececee,#f6f6f7); border-radius:28px; overflow:hidden; }
+  .stage img { max-height:68vh; max-width:92%; border-radius:18px; position:relative; z-index:1; }
+  .platform { position:absolute; bottom:4%; width:46%; height:9%; border-radius:50%; background:radial-gradient(#fff, #e5e5e7 70%); box-shadow:0 10px 30px rgba(0,0,0,.08); }
+  .empty { color:var(--muted); text-align:center; z-index:1; }
+  .busy { position:absolute; inset:0; display:none; align-items:center; justify-content:center; background:rgba(255,255,255,.6); z-index:2; font-weight:600; }
+  .gallery { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .gallery img { width:100%; aspect-ratio:3/4; object-fit:cover; border-radius:14px; cursor:pointer; background:var(--tile); }
+  .note { font-size:13px; color:var(--muted); }
+  .addr { font: 600 22px ui-monospace, SFMono-Regular, Menlo, monospace; margin:6px 0 4px; }
+  @media (max-width: 1000px) { main { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">StyleMe Studio</div>
+  <span class="pill" id="status"><span class="dot"></span>Starting…</span>
+  <span style="flex:1"></span>
+  <span class="pill">Phone: Menu → Studio address → <b>{{ADDRESS}}</b></span>
+</header>
+<main>
+  <section class="card">
+    <h2>You</h2>
+    <label class="drop"><span class="thumb" id="t-person"></span><span><div class="t">Your photo</div><div class="s">Full body, plain wall</div></span><input type="file" accept="image/*" data-k="person"></label>
+    <h2 style="margin-top:18px">The look</h2>
+    <label class="drop"><span class="thumb" id="t-top"></span><span><div class="t">Top</div><div class="s">Product photo or worn</div></span><input type="file" accept="image/*" data-k="top"></label>
+    <label class="drop"><span class="thumb" id="t-bottom"></span><span><div class="t">Bottom</div><div class="s">Jeans, pants, skirt</div></span><input type="file" accept="image/*" data-k="bottom"></label>
+    <label class="drop"><span class="thumb" id="t-outer"></span><span><div class="t">Jacket</div><div class="s">Optional, goes on last</div></span><input type="file" accept="image/*" data-k="outer"></label>
+    <div class="row"><span class="note" style="width:120px">Garment photos</span>
+      <select id="ptype"><option value="flat-lay">Product shots (flat)</option><option value="model">Worn by someone</option></select></div>
+    <div class="row"><span class="note" style="width:120px">Quality</span>
+      <select id="steps"><option value="20">Fast</option><option value="30" selected>Balanced</option><option value="50">Best</option></select></div>
+    <button id="go" disabled>Dress me</button>
+    <p class="note">Garments are applied one at a time (top, bottom, jacket). Results are saved in your “StyleMe Studio” folder.</p>
+  </section>
+  <section class="stage" id="stage">
+    <div class="platform"></div>
+    <div class="empty" id="empty">Add your photo and at least one garment.<br>Or send a look from the StyleMe app.</div>
+    <img id="result" alt="" style="display:none">
+    <div class="busy" id="busy">Dressing you…</div>
+  </section>
+  <section class="card">
+    <h2>Recent looks</h2>
+    <div class="gallery" id="gallery"></div>
+  </section>
+</main>
+<script>
+const files = {};
+const $ = (s) => document.querySelector(s);
+document.querySelectorAll('.drop input').forEach((inp) => inp.addEventListener('change', () => {
+  const f = inp.files[0]; if (!f) return;
+  files[inp.dataset.k] = f;
+  $('#t-' + inp.dataset.k).style.backgroundImage = `url(${URL.createObjectURL(f)})`;
+  $('#go').disabled = !(files.person && (files.top || files.bottom || files.outer));
+}));
+async function health() {
+  try {
+    const h = await (await fetch('/health')).json();
+    $('#status').innerHTML = `<span class="dot ${h.error ? 'err' : 'ok'}"></span><b>${h.model}</b>&nbsp;on ${h.device}${h.error ? ' · ' + h.error : ''}`;
+  } catch { $('#status').innerHTML = '<span class="dot err"></span>Offline'; }
+}
+async function gallery() {
+  const r = await (await fetch('/results')).json();
+  $('#gallery').innerHTML = r.results.map((n) => `<img src="/results/${n}" data-n="${n}">`).join('');
+  $('#gallery').querySelectorAll('img').forEach((i) => i.onclick = () => show(i.src));
+}
+function show(src) { $('#result').src = src; $('#result').style.display = 'block'; $('#empty').style.display = 'none'; }
+$('#go').onclick = async () => {
+  const fd = new FormData();
+  for (const [k, f] of Object.entries(files)) fd.append(k, f);
+  for (const k of ['top', 'bottom', 'outer']) fd.append(k + '_photo_type', $('#ptype').value);
+  fd.append('steps', $('#steps').value);
+  $('#busy').style.display = 'flex'; $('#go').disabled = true;
+  try {
+    const r = await fetch('/tryon', { method: 'POST', body: fd });
+    if (!r.ok) throw new Error((await r.json()).detail || r.status);
+    show(URL.createObjectURL(await r.blob())); gallery();
+  } catch (e) { alert('Try-on failed: ' + e.message); }
+  $('#busy').style.display = 'none'; $('#go').disabled = false; health();
+};
+health(); gallery(); setInterval(() => { health(); gallery(); }, 8000);
+</script>
+</body>
+</html>

@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.dp
 
 /** Where the app is. A tiny back stack; bitmaps for in-progress captures ride along in memory. */
 sealed interface Screen {
-    enum class Tab { Explore, Stylist, Saved }
+    enum class Tab { Shop, Closet, Stylist, Saved }
     data class Home(val tab: Tab) : Screen
     data class ItemDetail(val id: String) : Screen
     /** "Your Look": either a saved look, an occasion from the stylist, or a starting top/bottom. */
@@ -41,10 +41,16 @@ sealed interface Screen {
     class Details(val type: String, val photo: Bitmap, val waist: Float) : Screen
     class TryOn(val product: Bitmap) : Screen
     data object Profile : Screen
+    // store-first flow
+    data class ProductDetail(val id: String) : Screen
+    data object LookBuilder : Screen
+    data class SlotPicker(val kind: String, val anchorKey: String?) : Screen
+    data class AiDress(val outfitId: String?) : Screen
+    data class OutfitView(val id: String) : Screen
 }
 
 object Nav {
-    val stack = mutableStateListOf<Screen>(Screen.Home(Screen.Tab.Explore))
+    val stack = mutableStateListOf<Screen>(Screen.Home(Screen.Tab.Shop))
     val current get() = stack.last()
     fun go(s: Screen) { stack.add(s) }
     fun back(): Boolean = if (stack.size > 1) { stack.removeAt(stack.lastIndex); true } else false
@@ -62,7 +68,8 @@ fun App(openAdd: () -> Unit) {
         AnimatedContent(screen, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "screen") { s ->
             when (s) {
                 is Screen.Home -> when (s.tab) {
-                    Screen.Tab.Explore -> ExploreScreen()
+                    Screen.Tab.Shop -> ShopScreen()
+                    Screen.Tab.Closet -> ExploreScreen()
                     Screen.Tab.Stylist -> StylistScreen()
                     Screen.Tab.Saved -> SavedScreen()
                 }
@@ -73,6 +80,11 @@ fun App(openAdd: () -> Unit) {
                 is Screen.Details -> DetailsScreen(s)
                 is Screen.TryOn -> TryOnScreen(s.product)
                 Screen.Profile -> ProfileScreen()
+                is Screen.ProductDetail -> ProductScreen(s.id)
+                Screen.LookBuilder -> LookBuilderScreen()
+                is Screen.SlotPicker -> SlotPickerScreen(s.kind, s.anchorKey)
+                is Screen.AiDress -> AiDressScreen(s.outfitId)
+                is Screen.OutfitView -> OutfitViewScreen(s.id)
             }
         }
         if (screen is Screen.Home) BottomBar(screen.tab, openAdd, Modifier.align(Alignment.BottomCenter))
@@ -98,7 +110,7 @@ fun BottomBar(tab: Screen.Tab, onCamera: () -> Unit, modifier: Modifier = Modifi
                 .padding(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            listOf(Screen.Tab.Explore to Ic.Explore, Screen.Tab.Stylist to Ic.Sparkles, Screen.Tab.Saved to Ic.Heart).forEach { (t, ic) ->
+            listOf(Screen.Tab.Shop to Ic.Bag, Screen.Tab.Closet to Ic.Hanger, Screen.Tab.Stylist to Ic.Sparkles, Screen.Tab.Saved to Ic.Heart).forEach { (t, ic) ->
                 val on = t == tab
                 Box(
                     Modifier

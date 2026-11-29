@@ -60,7 +60,7 @@ fun SavedScreen() {
             Column(Modifier.statusBarsPadding().padding(top = 18.dp)) {
                 Text("Saved looks", style = Type.h1)
                 Spacer(Modifier.height(4.dp))
-                Text("${Store.looks.size} looks · ${Store.items.count { it.owned }} pieces", style = Type.small)
+                Text("${Store.looks.size + app.styleme.closet.shop.ShopState.outfits.size} looks · ${app.styleme.closet.shop.ShopState.favorites.size} hearted", style = Type.small)
                 Spacer(Modifier.height(16.dp))
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Chip("All", filter == null) { filter = null }
@@ -68,6 +68,11 @@ fun SavedScreen() {
                 }
                 Spacer(Modifier.height(4.dp))
             }
+        }
+        if (filter == null && app.styleme.closet.shop.ShopState.outfits.isNotEmpty()) {
+            item(span = { GridItemSpan(2) }) { Text("From the store", style = Type.h2.copy(fontSize = 19.sp)) }
+            items(app.styleme.closet.shop.ShopState.outfits, key = { "o" + it.id }) { o -> OutfitCard(o) }
+            item(span = { GridItemSpan(2) }) { Text("From your closet", style = Type.h2.copy(fontSize = 19.sp), modifier = Modifier.padding(top = 8.dp)) }
         }
         if (shown.isEmpty()) item(span = { GridItemSpan(2) }) {
             Column(Modifier.padding(vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {

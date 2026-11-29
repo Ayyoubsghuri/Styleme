@@ -2,28 +2,43 @@
 
 ![StyleMe screens](docs/preview.png)
 
-Take **one photo of yourself in each top** and **one in each pair of bottoms**.
-StyleMe splices them at the waist, so you can see every top × bottom combination
-on your own body without trying anything on. A rule-based stylist picks looks for
-any occasion, and store screenshots can be tried on before you buy.
+StyleMe is a **store first**: browse real products from Zara, Nike, Ralph Lauren, H&M, Uniqlo
+and more, pick a piece, and StyleMe tells you what goes with it — "this tee → these pants, these
+shoes, this jacket" — from the stores *and* from your own closet. Only at the end does AI dress you
+in the look, on your own computer's GPU.
 
-StyleMe is a **native Android app** (Kotlin + Jetpack Compose, no web view). The
-original web version is kept in `www/` as an offline PWA.
+1. **Shop** — real products with clean photos, prices and buy links ([Channel3](https://channel3.ai) catalog API).
+2. **Match** — pick a top and see the bottoms, shoes and jackets that suit it, ranked by colour harmony and style.
+3. **Build the look** — slot by slot, with a style check, the total and **Shop the look**.
+4. **Dress me with AI** (last) — [StyleMe Studio](desktop/README.md), a desktop app running
+   [OpenTryOn](https://github.com/tryonlabs/opentryon)'s open try-on models (FASHN VTON 1.5 by default)
+   on your PC, puts the look on your own photo.
+
+Your own clothes still work the original way: one photo of you in each top and each pair of bottoms,
+spliced at the waist so you can mix everything you own.
+
+StyleMe is a **native Android app** (Kotlin + Jetpack Compose). `desktop/` is the AI try-on studio,
+`www/` the older web version.
 
 ## Screens
 
 | Screen | What it does |
 | --- | --- |
-| **Explore** (compass) | Script wordmark, search, wishlist and menu. Underline tabs (All / Tops / Bottoms / Wishlist), "Sort and filter", and a two-column store-style grid of garment cut-outs. |
-| **Stylist** (sparkles) | "Dress for any *moment*". Describe the occasion ("style me for a job interview") or pick from a fan of occasion cards (Casual, Work, Night Out, Weekend, Vacation, School, Gym, Church). Each card already shows the stylist's pick, on you. |
-| **Your Look** | The outfit on your body. Swipe the top or bottom half of the photo to swap pieces, open the "Wearing" card to step through each piece, **Try another look** for the next suggestion, heart to save, download to Photos or share. The second page is a flat lay of both pieces. |
-| **Saved** (heart) | Saved looks with occasion filter chips. Long-press to delete. |
-| **Camera** button | Guided camera (body outline, ghost of your last photo, 10s/3s timer, front/back), gallery upload, or **try on a store piece**. Then drag the waist line, and save. Colour and cut-out are detected on-device. |
-| **Item** | Product shot / on-you photo, colour, "Pairs with" previews and **Try it on**. Wishlist pieces get "I bought it". |
-| **Try it on** | Pick a store screenshot (or **Share → StyleMe** from Instagram, Pinterest or any shop). The backdrop is removed; drag, pinch and twist it onto your body, then save it to your wishlist or closet. |
-| **Menu** | Your try-on body photo, stats, shooting tips, demo closet, erase everything. |
+| **Shop** (bag) | Search, Men / Women, categories, **Shop by store** (Zara, H&M, Nike, Ralph Lauren, Uniqlo, adidas, Mango, Levi's, Carhartt WIP…) and a product grid with prices and hearts. |
+| **Product** | Photos, brand, price (sale prices shown), store, colour and fit details, **Add to look**, **Buy**, and **Pairs well with**: rows of matching bottoms / shoes / jackets with a match score and the reason ("Neutral base", "Same vibe: streetwear"), including pieces you already own. |
+| **Your Look** (bag icon) | A flat-lay of the look, one row per slot (jacket, top, bottom, shoes) with swap and remove, a **Style & fit** check, the total, **Shop the look**, **Save**, and finally **Dress me with AI**. |
+| **Dress me** | Sends your try-on body photo and the garments to StyleMe Studio on your PC and shows you wearing the look. Save it to your looks. |
+| **Closet** (hanger) | Your own clothes, shot with the guided camera, as product cut-outs. |
+| **Stylist** (sparkles) | "Dress for any *moment*": describe an occasion or pick one, and get a look from your closet. |
+| **Saved** (heart) | Store looks (with their AI photo) and closet looks, filtered by occasion. |
+| **Menu** | Channel3 API key, StyleMe Studio address + connection test, your try-on body, demo closet, erase. |
 
-Everything stays on the phone: no account, no server, no upload.
+### Setting it up
+
+- **Store:** create a free developer account at [channel3.ai](https://channel3.ai) (1,000 searches a month,
+  then $0.007 each), copy the API key, and paste it in the app (Shop tab or Menu). It stays on the phone.
+- **AI try-on:** install StyleMe Studio on a PC with an NVIDIA GPU — see [desktop/README.md](desktop/README.md) —
+  and enter the address it shows in **Menu → StyleMe Studio address**.
 
 ## Install / build
 
@@ -37,7 +52,9 @@ manager or browser). Every push builds a fresh APK in GitHub Actions
 ```bash
 cd android
 ./gradlew assembleDebug        # → app/build/outputs/apk/debug/app-debug.apk
-./gradlew testDebugUnitTest    # renders every screen to app/build/shots/*.png (no emulator needed)
+./gradlew testDebugUnitTest    # renders every screen to app/build/shots/ (no emulator needed)
+# with live store data:   CHANNEL3_API_KEY=... ./gradlew testDebugUnitTest
+# phone→studio check:      STYLEME_STUDIO=127.0.0.1:8765 ./gradlew testDebugUnitTest   (studio running)
 ```
 
 Or open `android/` in Android Studio and press Run. Android 8.0+ (API 26).
@@ -80,17 +97,23 @@ android/app/src/main/java/app/styleme/closet/
   MainActivity.kt          entry, camera-button sheet, Share → StyleMe
   data/Store.kt            items, saved looks, photos on disk, demo closet
   data/Stylist.kt          occasion → ranked outfits from your closet
+  shop/Catalog.kt          Channel3 product search + detail, cached
+  shop/Matcher.kt          what goes with what: colour harmony, style, pattern rules
+  shop/ShopState.kt        the look being built, hearts, saved store looks
+  shop/Studio.kt           client for the desktop AI try-on studio
   imaging/Imaging.kt       normalise / compose / cut-outs / colour names
   imaging/Segmenter.kt     MediaPipe person + clothes masks
   ui/                      Compose screens, theme (Inter + Allison script), icons
-android/app/src/test/      Robolectric + Roborazzi screen renders
+android/app/src/test/      Robolectric + Roborazzi screen renders, studio round trip
+desktop/                   StyleMe Studio: AI try-on on your GPU (OpenTryOn, FastAPI)
 www/                       web/PWA version, shared model + demo closet
 scripts/build-demo.cjs     builds the demo closet from photos
 ```
 
 ## Next steps
 
-- AI garment transfer (a virtual try-on model) for store pieces, in place of drag-and-drop
+- Learned outfit compatibility (a model trained on outfits, e.g. Polyvore) on top of the colour/style rules
+- Size advice from body measurements
 - Automatic waist detection (MediaPipe Pose), so you don't have to drag the waist line by hand
 - A third zone for shoes / outerwear layers
 - Cloud sync and sharing looks with friends

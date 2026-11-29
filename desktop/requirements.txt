@@ -1,0 +1,6 @@
+# StyleMe Studio (the server + window). The try-on models come from OpenTryOn — see README.md.
+fastapi>=0.110
+uvicorn>=0.29
+python-multipart>=0.0.9
+pillow>=10
+pywebview>=5 ; platform_system != "Linux"   # native window on Windows/macOS (Linux: opens your browser)
