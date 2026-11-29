@@ -10,20 +10,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
-      - run: npm ci
-      - run: npx cap sync android
+      - uses: gradle/actions/setup-gradle@v4
       - name: Build debug APK
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon
+      - name: Render screen previews
+        working-directory: android
+        run: ./gradlew testDebugUnitTest --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: StyleMe-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: StyleMe-screens
+          path: android/app/build/shots/
