@@ -1,0 +1,14 @@
+{
+  "name": "StyleMe",
+  "short_name": "StyleMe",
+  "description": "Your closet, on you. Mix every top and bottom you own without trying them on.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0a0a0a",
+  "theme_color": "#0a0a0a",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
