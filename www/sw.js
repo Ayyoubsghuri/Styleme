@@ -1,7 +1,7 @@
 // Offline shell cache. Bump VERSION when shipping changes.
-const VERSION = 'styleme-v4';
+const VERSION = 'styleme-v5';
 const SHELL = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'icon.svg',
-  'fonts/fonts.css', 'js/app.js', 'js/db.js', 'js/imaging.js', 'js/demo.js', 'js/icons.js'];
+  'fonts/fonts.css', 'js/app.js', 'js/db.js', 'js/imaging.js', 'js/icons.js'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

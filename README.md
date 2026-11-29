@@ -63,7 +63,9 @@ The mixing only looks real if every photo is shot the same way:
 - A **plain background** and even light
 - One photo per top and one photo per pair of bottoms
 
-> The demo closet uses drawn mannequins as placeholders. It will be replaced by a real photo set.
+> The demo closet (loaded on first launch) is built from real studio-mannequin photos by
+> `node scripts/build-demo.cjs <photo-dir>`. It writes the photo, person mask and cut-outs into `www/demo/`.
+> The demo photos are store images: replace them with photos you own before a Play Store release.
 
 ## How the mixing works
 
@@ -86,7 +88,7 @@ www/styles.css            design system (dark, mono display type, glass pills)
 www/js/app.js             router + all screens + Android back button
 www/js/imaging.js         normalise / compose / cutout / colour detection
 www/js/db.js              IndexedDB wrapper
-www/js/demo.js            procedural demo closet + demo product
+www/demo/                 demo closet photos, masks and cut-outs (real mannequin)
 www/js/icons.js           line icons
 www/fonts/                bundled fonts (offline)
 www/vendor/mediapipe/     MediaPipe tasks-vision runtime (wasm, offline)
@@ -94,14 +96,13 @@ www/models/               segmentation model
 www/sw.js, manifest       offline PWA (web only)
 android/                  native Android project (Capacitor)
 assets/                   icon + splash sources
-scripts/                  font + icon generators
+scripts/                  font, icon and demo-closet generators
 ```
 
 ## Next steps
 
 - AI garment transfer (e.g. a virtual try-on model) for store items, in place of the manual drag-and-drop
 - Automatic waist detection (MediaPipe Pose), so you don't have to drag the waist line by hand
-- Replace the drawn demo mannequins with a real photo set
 - A third zone for shoes / outerwear layers
 - Cloud sync and sharing fits with friends
 - An iOS build (`npx cap add ios`, needs a Mac)

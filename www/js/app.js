@@ -1,7 +1,6 @@
 import { db, uid } from './db.js';
 import { icon } from './icons.js';
 import * as im from './imaging.js';
-import * as demo from './demo.js';
 
 /* ============================================================
    Basics
@@ -315,7 +314,7 @@ const GUIDE_SVG = `<svg class="guide" viewBox="0 0 768 1024" preserveAspectRatio
 
 async function addView(view, query) {
   let type = ['top', 'bottom', 'base'].includes(query.type) ? query.type : 'top';
-  const lastWaist = state.items[0]?.waist ?? (await db.setting('base'))?.waist ?? demo.DEMO_WAIST;
+  const lastWaist = state.items[0]?.waist ?? (await db.setting('base'))?.waist ?? 0.45;
   const ghostItem = state.items[0];
   let stream = null, facing = 'environment', timer = 10, ghost = false;
   let frame = null; // normalised canvas
@@ -976,7 +975,7 @@ async function shopView(view) {
       shopView(view);
     };
     $('#drop', ed).onclick = async () => { const f = await pickFile(); if (f) setProduct(f); };
-    $('#demoP', ed).onclick = async () => setProduct(await demo.productPhoto((await db.setting('demoBody')) || 'her'));
+    $('#demoP', ed).onclick = async () => setProduct(await demoFile('product.jpg'));
     return;
   }
 
@@ -1130,46 +1129,52 @@ async function meView(view) {
 /* ============================================================
    Demo data & boot
    ============================================================ */
-/** Ask which mannequin body to use, then build that demo closet. */
-function demoSheet() {
-  const { el, close } = sheet(`
-    <h3 class="h-md">Pick a body</h3>
-    <p class="muted small" style="margin:6px 0 16px">The demo closet is shot on one studio mannequin, the same way you'd shoot yourself — same spot, same pose — so every top and bottom lines up.</p>
-    <div class="options">${Object.values(demo.BODY_TYPES).map((b) => `
-      <button class="option" data-body="${b.id}"><span class="tick">${icon.check(12)}</span>
-        <div class="t">${b.label}</div><div class="d">${esc(b.note)}</div>
-        <div class="d" style="color:var(--text)">${demo.CLOSETS[b.id].tops.length} tops · ${demo.CLOSETS[b.id].bottoms.length} bottoms</div>
-      </button>`).join('')}
-    </div>`);
-  $$('[data-body]', el).forEach((b) => (b.onclick = () => { close(); loadDemo(b.dataset.body); }));
-}
+/* Demo closet: real studio-mannequin photos, pre-processed by scripts/build-demo.cjs
+   (photo + person mask + garment cut-out per item, so it loads instantly). */
+const DEMO = {
+  sources: { him: 0.47, tee: 0.418 },
+  tops: [
+    { src: 'him', name: 'Black Trucker Jacket', category: 'Outerwear' },
+    { src: 'tee', name: 'Charcoal T-Shirt', category: 'T-Shirts' },
+  ],
+  bottoms: [
+    { src: 'him', name: 'Washed Baggy Jeans', category: 'Jeans' },
+    { src: 'tee', name: 'Grey Straight Jeans', category: 'Jeans' },
+  ],
+  fits: [
+    ['Night out', 'Black Trucker Jacket', 'Washed Baggy Jeans', 'Going Out'],
+    ['Class day', 'Charcoal T-Shirt', 'Grey Straight Jeans', 'School'],
+    ['Easy Sunday', 'Charcoal T-Shirt', 'Washed Baggy Jeans', 'Church'],
+    ['Layered up', 'Black Trucker Jacket', 'Grey Straight Jeans', 'School'],
+  ],
+};
+const demoFile = async (name) => (await fetch(`demo/${name}`)).blob();
 
-async function loadDemo(bodyId) {
-  if (typeof bodyId !== 'string') return demoSheet();
-  const closet = demo.CLOSETS[bodyId];
-  toast('Dressing the mannequin…');
-  // A closet only lines up when every photo shares one body, so replace any previous demo.
+async function loadDemo() {
+  toast('Hanging up the demo closet…');
   for (const i of state.items.filter((x) => x.demo)) await db.del('items', i.id);
   for (const f of state.fits.filter((x) => x.demo)) await db.del('fits', f.id);
-  await db.setting('demoBody', bodyId);
   const now = Date.now();
   const made = { top: [], bottom: [] };
   let n = 0;
-  for (const [type, list, photo, maskOf] of [['bottom', closet.bottoms, demo.bottomPhoto, demo.bottomMask], ['top', closet.tops, demo.topPhoto, demo.topMask]]) {
+  for (const [type, list] of [['bottom', DEMO.bottoms], ['top', DEMO.tops]]) {
     for (const d of list) {
+      const cut = await demoFile(`${d.src}-${type}.cut.png`);
+      const color = im.averageColor(await im.loadImage(cut));
       const item = {
-        id: uid(), type, name: d.name, category: d.category, waist: demo.DEMO_WAIST, owned: true, demo: true,
-        color: d.look.color, colorName: colorName(d.look.color), img: await photo(bodyId, d.look), mask: await maskOf(bodyId, d.look), createdAt: now + n++,
+        id: uid(), type, name: d.name, category: d.category, waist: DEMO.sources[d.src], owned: true, demo: true,
+        color, colorName: colorName(color), img: await demoFile(`${d.src}.jpg`), mask: await demoFile(`${d.src}.mask.png`),
+        cut, segV: SEG_VERSION, createdAt: now + n++,
       };
       await db.put('items', item);
       made[type].push(item);
     }
   }
-  await db.setting('base', { img: await demo.basePhoto(bodyId), waist: demo.DEMO_WAIST, createdAt: now });
+  await db.setting('base', { img: await demoFile('tee.jpg'), waist: DEMO.sources.tee, createdAt: now });
   await load();
   const folder = (name) => state.folders.find((f) => f.name === name)?.id ?? null;
   const T = (name) => made.top.find((i) => i.name === name), B = (name) => made.bottom.find((i) => i.name === name);
-  for (const [i, [name, t, b, f]] of closet.fits.entries()) {
+  for (const [i, [name, t, b, f]] of DEMO.fits.entries()) {
     const thumb = await im.canvasToBlob(await renderFit(T(t), B(b), null, 600));
     await db.put('fits', { id: uid(), name, topId: T(t).id, bottomId: B(b).id, adjust: { dx: 0, dy: 0, scale: 1 }, folderId: folder(f), thumb, createdAt: now + 100 + i, worn: [], demo: true });
   }
@@ -1186,6 +1191,13 @@ async function boot() {
   await load();
   window.addEventListener('hashchange', render);
   render();
+  // First launch: start with the demo closet so the app is never empty. Upgrades swap
+  // the old drawn-mannequin demo for the real-photo one.
+  if ((await db.setting('demoV')) !== 2) {
+    const fresh = !(await db.setting('demoV')) && !state.items.length;
+    if (fresh || state.items.some((i) => i.demo)) await loadDemo();
+    await db.setting('demoV', 2);
+  }
   if (isNative) setupAndroid();
   else if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }
