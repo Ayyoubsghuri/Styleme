@@ -52,13 +52,18 @@ signed APK and an AAB.
 npm run serve          # http://localhost:8000 — tap "Load demo closet" to try it instantly
 ```
 
-## How the splice works
+## How the mixing works
 
-Every photo is cover-cropped to the same 768×1024 frame (`www/js/imaging.js → normalise`).
-Each item stores a `waist` ratio. In `compose()` the bottom photo is the base. The top photo
-is shifted so its waist lands on the bottom photo's waist, then faded out across a soft
-seam. Results depend on taking photos from the same spot, in the same pose. The camera
-outline, the ghost overlay and the per-fit alignment sliders help with that.
+1. **Segmentation (once per photo, on-device):** when you save an item, the bundled MediaPipe
+   multiclass segmenter (`www/models/selfie_multiclass_256x256.tflite`) separates the person,
+   and specifically the *clothes*, from the background. It runs offline; no photo leaves the phone.
+2. **Product shot:** the clothes mask makes a garment-only cut-out, used for cards, rails and the item page.
+3. **Mixing** (`www/js/imaging.js → compose`):
+   - Auto-align: the top photo is scaled so head→waist length matches the bottom photo, and the torso is centred over the hips.
+   - Exposure match: brightness is evened out between the two photos.
+   - Both halves go on one clean studio backdrop, with a floor shadow, joined at the marked waist.
+4. If the model can't run, it falls back to colour-based backdrop detection.
+   The Studio sliders fine-tune any pair.
 
 ## Code map
 
@@ -71,6 +76,8 @@ www/js/db.js              IndexedDB wrapper
 www/js/demo.js            procedural demo closet + demo product
 www/js/icons.js           line icons
 www/fonts/                bundled fonts (offline)
+www/vendor/mediapipe/     MediaPipe tasks-vision runtime (wasm, offline)
+www/models/               segmentation model
 www/sw.js, manifest       offline PWA (web only)
 android/                  native Android project (Capacitor)
 assets/                   icon + splash sources

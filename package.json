@@ -12,7 +12,8 @@
   "dependencies": {
     "@capacitor/android": "^8.6.3",
     "@capacitor/app": "^8.1.2",
-    "@capacitor/core": "^8.6.3"
+    "@capacitor/core": "^8.6.3",
+    "@mediapipe/tasks-vision": "^0.10.21"
   },
   "devDependencies": {
     "@capacitor/assets": "^4.0.0",

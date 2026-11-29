@@ -1,5 +1,5 @@
 // Offline shell cache. Bump VERSION when shipping changes.
-const VERSION = 'styleme-v3';
+const VERSION = 'styleme-v4';
 const SHELL = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'icon.svg',
   'fonts/fonts.css', 'js/app.js', 'js/db.js', 'js/imaging.js', 'js/demo.js', 'js/icons.js'];
 

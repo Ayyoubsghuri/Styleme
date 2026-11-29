@@ -722,16 +722,26 @@ function head(ctx, b) {
 }
 
 /* ---------------- public API ---------------- */
-function render(bodyId, top, bottom) {
+function render(bodyId, top, bottom, { maskOnly = false } = {}) {
   const b = BODY_TYPES[bodyId] || BODY_TYPES.her;
   const c = makeCanvas();
   const ctx = c.getContext('2d');
-  backdrop(ctx);
+  if (!maskOnly) backdrop(ctx);
   pants(ctx, b, bottom);
   drawTop(ctx, b, top, bottom.color);
   head(ctx, b);
-  texture(ctx, 'noise', 0.045); // film grain
+  if (!maskOnly) texture(ctx, 'noise', 0.045); // film grain
   return c;
+}
+
+/** Exact person mask for a demo photo: the figure drawn without a backdrop. */
+function renderMask(bodyId, top, bottom) {
+  const c = render(bodyId, top, bottom, { maskOnly: true });
+  const x = c.getContext('2d');
+  const d = x.getImageData(0, 0, W, H);
+  for (let i = 3; i < d.data.length; i += 4) d.data[i] = d.data[i] > 140 ? 255 : 0;
+  x.putImageData(d, 0, 0);
+  return canvasToBlob(c, 'image/png');
 }
 
 export const renderFigure = (bodyId, top, bottom) => canvasToBlob(render(bodyId, top, bottom));
@@ -743,6 +753,8 @@ const FILL = {
 
 export const topPhoto = (bodyId, look) => renderFigure(bodyId, look, FILL[bodyId].bottom);
 export const bottomPhoto = (bodyId, look) => renderFigure(bodyId, FILL[bodyId].top, look);
+export const topMask = (bodyId, look) => renderMask(bodyId, look, FILL[bodyId].bottom);
+export const bottomMask = (bodyId, look) => renderMask(bodyId, FILL[bodyId].top, look);
 export const basePhoto = (bodyId) => renderFigure(bodyId,
   { kind: 'tee', color: '#ececec', fit: bodyId === 'him' ? 'boxy' : 'fitted' },
   { kind: 'trousers', color: '#3a3a3a', flare: 28 });

@@ -24,6 +24,11 @@ const COLORS = [
 function colorName(hex) {
   const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
   const [r, g, b] = rgb(hex);
+  // Near-neutral colours (real-photo greys are slightly warm or cool) are
+  // named by lightness, not snapped to the nearest hue.
+  const sat = Math.max(r, g, b) - Math.min(r, g, b);
+  const L = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  if (sat < 22) return L < 42 ? 'Black' : L < 88 ? 'Charcoal' : L < 168 ? 'Grey' : L < 214 ? 'Light Grey' : 'White';
   let best = COLORS[0], bd = Infinity;
   for (const c of COLORS) {
     const [R, G, B] = rgb(c[1]);
@@ -45,7 +50,43 @@ async function load() {
   state.items = items.sort(byNew);
   state.fits = fits.sort(byNew);
   state.folders = folders.sort((a, b) => (a.order ?? a.createdAt) - (b.order ?? b.createdAt));
+  await ensureCuts();
 }
+
+/**
+ * Run the on-device segmentation model once per item and store the result:
+ * a person mask (for clean mixing/auto-align) and a product-style cut-out.
+ */
+const SEG_VERSION = 2;
+async function ensureCuts() {
+  const todo = state.items.filter((i) => i.segV !== SEG_VERSION);
+  if (!todo.length) return;
+  if (todo.length > 1) toast(`Preparing ${todo.length} photos…`);
+  for (const item of todo) {
+    await addCut(item);
+    await db.put('items', item);
+  }
+}
+async function addCut(item) {
+  item.segV = SEG_VERSION;
+  try {
+    const img = await imgFor(item);
+    let clothes = null;
+    if (!item.mask) {
+      const seg = await im.segment(img);
+      if (seg) {
+        item.mask = await im.canvasToBlob(seg.person, 'image/png');
+        clothes = seg.clothes;
+      }
+    }
+    const mask = item.mask ? await im.loadImage(item.mask) : null;
+    const c = im.garmentCutout(img, item.type, item.waist ?? 0.5, { mask, clothes });
+    if (c) item.cut = await im.canvasToBlob(c, 'image/png');
+    item.updatedAt = Date.now();
+  } catch (e) { console.warn('segmentation failed', e); }
+}
+const maskFor = (item) => (item?.mask ? imgFor(item, 'mask') : null);
+
 const itemById = (id) => state.items.find((i) => i.id === id);
 const tops = () => state.items.filter((i) => i.type === 'top');
 const bottoms = () => state.items.filter((i) => i.type === 'bottom');
@@ -70,6 +111,7 @@ function imgFor(rec, field = 'img') {
 /** Background style that crops a full-body photo to the item's zone. */
 function zoneStyle(item) {
   if (!item) return '';
+  if (item.cut) return `background-image:url('${urlFor(item, 'cut')}'),var(--product-bg);background-size:contain,cover;background-position:center;background-repeat:no-repeat`;
   const w = item.waist ?? 0.5;
   const vis = 0.5; // visible fraction of height at background-size 150% in a square
   const center = item.type === 'top' ? w * 0.66 : w + (1 - w) * 0.42;
@@ -79,8 +121,8 @@ function zoneStyle(item) {
 
 async function renderFit(top, bottom, adjust, w = 480) {
   const c = im.makeCanvas(w, Math.round((w * im.FRAME_H) / im.FRAME_W));
-  const [ti, bi] = await Promise.all([top ? imgFor(top) : null, bottom ? imgFor(bottom) : null]);
-  im.compose(c.getContext('2d'), ti, bi, { topWaist: top?.waist, bottomWaist: bottom?.waist, adjust });
+  const [ti, bi, tm, bm] = await Promise.all([top ? imgFor(top) : null, bottom ? imgFor(bottom) : null, maskFor(top), maskFor(bottom)]);
+  im.compose(c.getContext('2d'), ti, bi, { topWaist: top?.waist, bottomWaist: bottom?.waist, topMask: tm, bottomMask: bm, adjust });
   return c;
 }
 
@@ -168,11 +210,21 @@ async function render() {
    Closet (home)
    ============================================================ */
 function itemCard(item) {
-  return `<a class="card" href="#/item/${item.id}">
+  return `<a class="card product" href="#/item/${item.id}">
     <div class="ph" style="${zoneStyle(item)}"></div>
     ${item.owned === false ? '<span class="badge accent">Wishlist</span>' : ''}
-    <div class="meta"><div class="name">${esc(item.name)}</div><div class="sub">${esc(item.category)} · ${esc(item.colorName || '')}</div></div>
+    <div class="meta">
+      <div class="name">${esc(item.name)}</div>
+      <div class="sub"><span>${esc(item.category)}</span>${item.price ? `<b>${money(item.price)}</b>` : `<span class="dot-sw" style="background:${item.color || '#555'}"></span>`}</div>
+    </div>
   </a>`;
+}
+
+function fitPoster(f) {
+  return `<button class="poster" data-fit="${f.id}">
+    <img src="${urlFor(f, 'thumb')}" alt="" loading="lazy" />
+    <span>${esc(f.name)}</span>
+  </button>`;
 }
 
 function emptyCloset() {
@@ -207,21 +259,29 @@ async function closetView(view) {
       <div class="rail">${cats.map((c) => {
         const sample = inTab.find((i) => i.category === c);
         return `<button class="cat ${state.closetCat === c ? 'on' : ''}" data-cat="${esc(c)}">
-          ${c === 'All' ? `<div class="thumb all">${inTab.length}</div>` : `<div class="thumb" style="${zoneStyle(sample)};background-size:150% auto"></div>`}
+          ${c === 'All' ? `<div class="thumb all">${inTab.length}</div>` : `<div class="thumb" style="${zoneStyle(sample)}"></div>`}
           <span>${esc(c)}</span></button>`;
       }).join('')}</div>
       <a class="hero" href="#/studio${latestFit ? `?fit=${latestFit.id}` : ''}">
-        <img alt="" src="${latestFit ? urlFor(latestFit, 'thumb') : urlFor(state.items[0])}" />
+        <div class="hero-media" id="heroMedia">${latestFit ? `<img alt="" src="${urlFor(latestFit, 'thumb')}" />` : ''}</div>
         <div class="hero-copy">
-          <div class="kicker"><span>${pad2(tops().length)} TOPS × ${pad2(bottoms().length)} BTMS</span><span>${combos} FITS POSSIBLE</span></div>
-          <h1 class="h-xl">Build<br/>today's fit</h1>
+          <div class="kicker"><span>${latestFit ? esc(latestFit.name) : 'Studio'}</span><span>${combos} fits possible</span></div>
+          <h1 class="hero-title">Today's fit</h1>
         </div>
       </a>
+      ${state.fits.length ? `<div class="section">
+        <div class="section-head"><h2 class="h-md">Saved fits</h2><a class="link" href="#/fits">View all</a></div>
+        <div class="rail posters">${state.fits.slice(0, 10).map(fitPoster).join('')}</div>
+      </div>` : ''}
       <div class="section">
         <div class="section-head"><h2 class="h-md">${state.closetCat === 'All' ? 'Just added' : esc(state.closetCat)}</h2><span class="link">${shown.length} pieces</span></div>
         <div class="grid">${shown.map(itemCard).join('')}</div>
       </div>` : emptyCloset()}
   `;
+  if (state.items.length && !latestFit && tops().length && bottoms().length) {
+    renderFit(tops()[0], bottoms()[0], null, 720).then((c) => $('#heroMedia', view)?.appendChild(c));
+  }
+  bindFitCards(view);
 
   $$('[data-tab]', view).forEach((b) => (b.onclick = () => { state.closetTab = b.dataset.tab; state.closetCat = 'All'; closetView(view); }));
   $$('[data-cat]', view).forEach((b) => (b.onclick = () => { state.closetCat = b.dataset.cat; closetView(view); }));
@@ -300,7 +360,7 @@ async function addView(view, query) {
       const f = await pickFile();
       if (!f) return;
       const img = await im.loadImage(f);
-      frame = im.normalise(img);
+      frame = im.normalise(img, { fit: 'contain' });
       stopCam();
       stepWaist();
     };
@@ -396,7 +456,7 @@ async function addView(view, query) {
     cap.remove();
     document.body.classList.remove('nav-hidden');
     const blob = await im.canvasToBlob(frame);
-    const preview = { id: 'preview', img: blob, waist, type, createdAt: 1 };
+    const preview = { id: `preview-${uid()}`, img: blob, waist, type, createdAt: Date.now() };
     const pimg = await imgFor(preview);
     let color = type === 'top' ? im.dominantColor(pimg, waist * 0.45, waist * 0.85) : im.dominantColor(pimg, waist + 0.08, waist + 0.3);
     const cats = type === 'top' ? TOP_CATS : BOTTOM_CATS;
@@ -416,15 +476,35 @@ async function addView(view, query) {
       <div class="spacer"></div>
       <button class="btn primary block" id="save">${icon.check(18)} Save to closet</button>`;
     $('#back', view).onclick = () => { document.body.classList.add('nav-hidden'); view.innerHTML = ''; document.body.appendChild(cap); stepWaist(); };
-    $('#color', view).oninput = (e) => { color = e.target.value; $('#cname', view).textContent = colorName(color); };
+    let colorTouched = false;
+    $('#color', view).oninput = (e) => { colorTouched = true; color = e.target.value; $('#cname', view).textContent = colorName(color); };
+    // Cut the garment out right away: shows a product-shot preview and reads
+    // the colour from the garment itself (not the arms or background).
+    const thumb = $('.ph', view);
+    thumb.classList.add('loading');
+    const prep = addCut(preview).then(async () => {
+      thumb.classList.remove('loading');
+      if (!preview.cut) return;
+      thumb.style.cssText = zoneStyle(preview);
+      if (colorTouched) return;
+      color = im.averageColor(await im.loadImage(preview.cut));
+      $('#color', view).value = color;
+      $('#cname', view).textContent = colorName(color);
+      $('#name', view).placeholder = `e.g. ${colorName(color)} ${category.replace(/s$/, '')}`;
+    });
     $$('[data-c]', view).forEach((b) => (b.onclick = () => {
       category = b.dataset.c;
       $$('[data-c]', view).forEach((x) => x.classList.toggle('on', x === b));
       $('#name', view).placeholder = `e.g. ${colorName(color)} ${category.replace(/s$/, '')}`;
     }));
-    $('#save', view).onclick = async () => {
+    $('#save', view).onclick = async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      btn.innerHTML = `${icon.spark(18)} Cutting out your photo…`;
+      await prep;
       const item = {
         id: uid(), type, category, waist, img: blob, owned: true, createdAt: Date.now(),
+        mask: preview.mask, cut: preview.cut, segV: preview.segV,
         color, colorName: colorName(color),
         name: $('#name', view).value.trim() || `${colorName(color)} ${category.replace(/s$/, '')}`,
         notes: $('#notes', view).value.trim(),
@@ -451,13 +531,14 @@ async function itemView(view, _q, id) {
   const zoomY = item.type === 'top' ? item.waist * 0.6 : item.waist + (1 - item.waist) * 0.4;
 
   view.innerHTML = `
-    <div class="pd-media">
-      <img id="photo" src="${urlFor(item)}" alt="${esc(item.name)}" style="transform-origin:50% ${zoomY * 100}%" />
+    <div class="pd-media ${item.cut ? 'product' : ''}">
+      ${item.cut ? `<img id="cut" class="pd-cut" src="${urlFor(item, 'cut')}" alt="${esc(item.name)}" />` : ''}
+      <img id="photo" class="${item.cut ? 'hidden' : ''}" src="${urlFor(item)}" alt="${esc(item.name)} worn" style="transform-origin:50% ${zoomY * 100}%" />
       <div class="pd-bar">
         <button class="icon-btn glass" id="back" aria-label="Back">${icon.back(20)}</button>
         <button class="icon-btn glass" id="fav" aria-label="Favourite" style="${item.fav ? 'background:#fff;color:#000' : ''}">${icon.heart(20)}</button>
       </div>
-      <div class="dots"><button class="on" data-z="0" aria-label="Full photo"></button><button data-z="1" aria-label="Zoom"></button></div>
+      <div class="dots"><button class="on" data-z="0" aria-label="${item.cut ? 'Product' : 'Full photo'}"></button><button data-z="1" aria-label="${item.cut ? 'On you' : 'Zoom'}"></button></div>
     </div>
     <div style="padding:0 16px">
       <div class="pd-head">
@@ -491,7 +572,12 @@ async function itemView(view, _q, id) {
   $('#back', view).onclick = () => (history.length > 1 ? history.back() : go('#/'));
   $$('[data-z]', view).forEach((b) => (b.onclick = () => {
     $$('[data-z]', view).forEach((x) => x.classList.toggle('on', x === b));
-    $('#photo', view).style.transform = b.dataset.z === '1' ? 'scale(1.9)' : '';
+    const second = b.dataset.z === '1';
+    if (item.cut) {
+      $('#cut', view).classList.toggle('hidden', second);
+      $('#photo', view).classList.toggle('hidden', !second);
+      $('.pd-media', view).classList.toggle('product', !second);
+    } else $('#photo', view).style.transform = second ? 'scale(1.9)' : '';
   }));
   $('#fav', view).onclick = async (e) => {
     item.fav = !item.fav;
@@ -559,23 +645,28 @@ async function studioView(view, query) {
   if (!itemById(s.topId)) s.topId = tops()[0].id;
   if (!itemById(s.bottomId)) s.bottomId = bottoms()[0].id;
 
+  s.zone = query.bottom && !query.top ? 'bottom' : 'top';
   const pickRail = (list, key) => list.map((i) =>
-    `<button class="pick ${i.id === s[key] ? 'on' : ''}" data-${key === 'topId' ? 'top-id' : 'bottom-id'}="${i.id}" style="${zoneStyle(i)}" aria-label="${esc(i.name)}"></button>`).join('');
+    `<button class="pick ${i.id === s[key] ? 'on' : ''}" data-${key === 'topId' ? 'top-id' : 'bottom-id'}="${i.id}" style="${zoneStyle(i)}" aria-label="${esc(i.name)}">${i.owned === false ? '<i></i>' : ''}</button>`).join('');
+  const outfitRow = (kind) => `<a class="row" id="row-${kind}"><div class="rthumb"></div><div class="rbody"><div class="rsub">${kind === 'top' ? 'Top' : 'Bottom'}</div><div class="rname"></div><div class="rsub cat"></div></div><span class="rarrow">${icon.right(18)}</span></a>`;
 
   view.innerHTML = `
     <div class="stage" id="stage">
       <canvas id="cv" width="768" height="1024"></canvas>
-      <div class="zone-hint t"><button class="chev" data-step="top:-1" aria-label="Previous top">${icon.left(18)}</button><button class="chev" data-step="top:1" aria-label="Next top">${icon.right(18)}</button></div>
-      <div class="zone-hint b"><button class="chev" data-step="bottom:-1" aria-label="Previous bottom">${icon.left(18)}</button><button class="chev" data-step="bottom:1" aria-label="Next bottom">${icon.right(18)}</button></div>
-      <div class="stage-top"><span class="badge" style="position:static">${editing ? 'Editing · ' + esc(editing.name) : 'Studio'}</span></div>
+      <div class="stage-top">
+        <div class="seg"><button data-zone="top" class="${s.zone === 'top' ? 'on' : ''}">Tops</button><button data-zone="bottom" class="${s.zone === 'bottom' ? 'on' : ''}">Bottoms</button></div>
+      </div>
       <div class="stage-tools">
         <button class="icon-btn glass" id="shuffle" aria-label="Shuffle">${icon.shuffle(20)}</button>
         <button class="icon-btn glass" id="adj" aria-label="Adjust fit">${icon.sliders(20)}</button>
       </div>
-      <div class="stage-card">
-        <div class="lines"><div class="h-md" id="tName"></div><div class="small muted" id="bName"></div></div>
-        <button class="btn sm primary" id="save">${editing ? 'Update' : 'Save fit'}</button>
+      <div class="vrail" id="vrail"></div>
+      <div class="stage-copy">
+        <div class="eyebrow">${editing ? 'Editing · ' + esc(editing.name) : 'Today’s fit'}</div>
+        <h1 id="tName"></h1>
+        <p id="bName"></p>
       </div>
+      <button class="btn primary stage-save" id="save">${icon.check(16)} ${editing ? 'Update fit' : 'Save fit'}</button>
     </div>
     <div style="padding:0 16px">
       <div class="adjust hidden" id="adjPanel">
@@ -584,10 +675,25 @@ async function studioView(view, query) {
         <div class="rowx"><span class="eyebrow">Size</span><input type="range" min="0.85" max="1.15" step="0.005" data-a="scale" /></div>
         <button class="btn sm ghost" id="reset">Reset alignment</button>
       </div>
-      <div class="picker"><div class="section-head" style="margin:0"><span class="eyebrow">Tops</span><span class="link">${tops().length}</span></div><div class="rail" id="topRail">${pickRail(tops(), 'topId')}</div></div>
-      <div class="picker"><div class="section-head" style="margin:0"><span class="eyebrow">Bottoms</span><span class="link">${bottoms().length}</span></div><div class="rail" id="bottomRail">${pickRail(bottoms(), 'bottomId')}</div></div>
-      <p class="small muted" style="margin-top:18px">Tip: swipe the top or bottom half of the photo to flip through pieces.</p>
+      <div class="section" style="margin-top:18px">
+        <div class="section-head"><h2 class="h-md">The outfit</h2><span class="link">Swipe the photo to change</span></div>
+        <div class="rows">${outfitRow('top')}${outfitRow('bottom')}</div>
+      </div>
     </div>`;
+
+  const renderRail = () => {
+    $('#vrail', view).innerHTML = s.zone === 'top' ? pickRail(tops(), 'topId') : pickRail(bottoms(), 'bottomId');
+    $$('[data-top-id]', view).forEach((b) => (b.onclick = () => { s.topId = b.dataset.topId; draw(); }));
+    $$('[data-bottom-id]', view).forEach((b) => (b.onclick = () => { s.bottomId = b.dataset.bottomId; draw(); }));
+  };
+  const setZone = (z) => {
+    if (s.zone === z) return;
+    s.zone = z;
+    $$('[data-zone]', view).forEach((x) => x.classList.toggle('on', x.dataset.zone === z));
+    renderRail();
+  };
+  $$('[data-zone]', view).forEach((b) => (b.onclick = () => setZone(b.dataset.zone)));
+  renderRail();
 
   const cv = $('#cv', view);
   const ctx = cv.getContext('2d');
@@ -595,11 +701,18 @@ async function studioView(view, query) {
   async function draw() {
     const t = itemById(s.topId), b = itemById(s.bottomId);
     const token = ++drawToken;
-    const [ti, bi] = await Promise.all([imgFor(t), imgFor(b)]);
+    const [ti, bi, tm, bm] = await Promise.all([imgFor(t), imgFor(b), maskFor(t), maskFor(b)]);
     if (token !== drawToken) return;
-    im.compose(ctx, ti, bi, { topWaist: t.waist, bottomWaist: b.waist, adjust: s.adjust });
+    im.compose(ctx, ti, bi, { topWaist: t.waist, bottomWaist: b.waist, topMask: tm, bottomMask: bm, adjust: s.adjust });
     $('#tName', view).textContent = t.name;
-    $('#bName', view).textContent = `${b.name}${t.owned === false || b.owned === false ? ' · incl. wishlist' : ''}`;
+    $('#bName', view).textContent = `with ${b.name}${t.owned === false || b.owned === false ? ' · incl. wishlist' : ''}`;
+    for (const [kind, it] of [['top', t], ['bottom', b]]) {
+      const row = $(`#row-${kind}`, view);
+      row.href = `#/item/${it.id}`;
+      $('.rthumb', row).style.cssText = zoneStyle(it);
+      $('.rname', row).textContent = it.name;
+      $('.cat', row).textContent = `${it.category} · ${it.colorName || ''}${it.price ? ' · ' + money(it.price) : ''}`;
+    }
     $$('[data-top-id]', view).forEach((x) => x.classList.toggle('on', x.dataset.topId === s.topId));
     $$('[data-bottom-id]', view).forEach((x) => x.classList.toggle('on', x.dataset.bottomId === s.bottomId));
     $$('[data-a]', view).forEach((r) => (r.value = s.adjust[r.dataset.a]));
@@ -610,14 +723,11 @@ async function studioView(view, query) {
     const key = kind + 'Id';
     const i = list.findIndex((x) => x.id === s[key]);
     s[key] = list[(i + dir + list.length) % list.length].id;
+    setZone(kind);
     const chip = $(`[data-${kind}-id="${s[key]}"]`, view);
-    chip?.parentElement.scrollTo({ left: chip.offsetLeft - chip.parentElement.clientWidth / 2 + chip.clientWidth / 2, behavior: 'smooth' });
+    chip?.parentElement.scrollTo({ top: chip.offsetTop - chip.parentElement.clientHeight / 2 + chip.clientHeight / 2, behavior: 'smooth' });
     draw();
   };
-
-  $$('[data-top-id]', view).forEach((b) => (b.onclick = () => { s.topId = b.dataset.topId; draw(); }));
-  $$('[data-bottom-id]', view).forEach((b) => (b.onclick = () => { s.bottomId = b.dataset.bottomId; draw(); }));
-  $$('[data-step]', view).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); const [k, d] = b.dataset.step.split(':'); step(k, +d); }));
   $('#shuffle', view).onclick = () => {
     s.topId = tops()[Math.floor(Math.random() * tops().length)].id;
     s.bottomId = bottoms()[Math.floor(Math.random() * bottoms().length)].id;
@@ -950,7 +1060,9 @@ async function shopView(view) {
   $$('[data-mode]', ed).forEach((b) => (b.onclick = () => { shop.mode = b.dataset.mode; $$('[data-mode]', ed).forEach((x) => x.classList.toggle('on', x === b)); }));
   $$('[data-pc]', ed).forEach((b) => (b.onclick = () => { shop.cat = b.dataset.pc; $$('[data-pc]', ed).forEach((x) => x.classList.toggle('on', x === b)); }));
   $('#clear', ed).onclick = () => { shop.product = null; shopView(view); };
-  $('#psave', ed).onclick = async () => {
+  $('#psave', ed).onclick = async (e) => {
+    e.currentTarget.disabled = true;
+    e.currentTarget.textContent = 'Saving…';
     const color = im.dominantColor(P, 0.3, 0.7);
     const item = {
       id: uid(), type: shop.zone, waist: baseRec.waist ?? 0.5, img: await im.canvasToBlob(tc),
@@ -1043,11 +1155,11 @@ async function loadDemo(bodyId) {
   const now = Date.now();
   const made = { top: [], bottom: [] };
   let n = 0;
-  for (const [type, list, photo] of [['bottom', closet.bottoms, demo.bottomPhoto], ['top', closet.tops, demo.topPhoto]]) {
+  for (const [type, list, photo, maskOf] of [['bottom', closet.bottoms, demo.bottomPhoto, demo.bottomMask], ['top', closet.tops, demo.topPhoto, demo.topMask]]) {
     for (const d of list) {
       const item = {
         id: uid(), type, name: d.name, category: d.category, waist: demo.DEMO_WAIST, owned: true, demo: true,
-        color: d.look.color, colorName: colorName(d.look.color), img: await photo(bodyId, d.look), createdAt: now + n++,
+        color: d.look.color, colorName: colorName(d.look.color), img: await photo(bodyId, d.look), mask: await maskOf(bodyId, d.look), createdAt: now + n++,
       };
       await db.put('items', item);
       made[type].push(item);
