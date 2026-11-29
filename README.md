@@ -10,9 +10,10 @@ on your own body without trying anything on.
 
 | Screen | What it does |
 | --- | --- |
-| **Closet** | All your pieces, filtered by Tops / Bottoms and category. Shows how many fits are possible. |
+| **Closet** | A hero of your latest fit, a "Saved fits" poster rail, a category rail and a product grid. Each piece shows as a clean garment cut-out. The closet is filtered by Tops / Bottoms. |
 | **Add** | A guided camera with a body outline, a 10s/3s self-timer, a "ghost" of your last photo for alignment, and a front/back camera switch. You can upload a photo instead. You then drag a line to mark your waist. The app auto-detects the colour; you pick the category. |
-| **Studio** | The mixer. Swipe the top or bottom half of the photo (or tap the arrows or the thumbnails) to change pieces. Shuffle picks a random outfit. Adjust nudges the alignment. Save fit puts it into a folder. |
+| **Item** | A product shot and an "on you" photo, switched with dots, plus mini previews of what the piece pairs with. |
+| **Studio** | The mixer. The glass Top / Bottom toggle picks which half the vertical thumbnail rail changes. You can also swipe the top or bottom half of the photo. Shuffle picks a random outfit. Adjust fine-tunes the alignment. Save fit puts it into a folder. |
 | **Fits** | Folders (School, Gym, Church, Going Out by default, plus any you create). You can log when you wear a fit, move it between folders, or reopen it in Studio. |
 | **Shop** | Upload a screenshot of a store item. The app cuts out its background, and you drag, pinch and rotate it onto your photo. Save it to your **wishlist** (with store, price and a running total) or as **bought**. Either way it shows up in Studio, so you can mix it with clothes you already own before buying. |
 | **Me** | Your base photo (used in Shop), stats, shooting tips, a demo closet, and erase-all. |
@@ -21,7 +22,8 @@ All photos stay on the device (IndexedDB). There are no accounts and no servers.
 
 ## Run it
 
-It has no build step and no dependencies. Serve the folder over HTTP; the camera needs `localhost` or HTTPS:
+The web app in `www/` has no build step: fonts, the MediaPipe runtime and the model are all bundled, so it
+works offline. The camera needs `localhost` or HTTPS.
 
 ### Android app
 
@@ -51,6 +53,17 @@ signed APK and an AAB.
 ```bash
 npm run serve          # http://localhost:8000 — tap "Load demo closet" to try it instantly
 ```
+
+## Taking good photos
+
+The mixing only looks real if every photo is shot the same way:
+
+- One person, **head to shoes** in the frame
+- The **same pose, distance and camera height** each time (the ghost overlay and self-timer help)
+- A **plain background** and even light
+- One photo per top and one photo per pair of bottoms
+
+> The demo closet uses drawn mannequins as placeholders. It will be replaced by a real photo set.
 
 ## How the mixing works
 
@@ -87,7 +100,8 @@ scripts/                  font + icon generators
 ## Next steps
 
 - AI garment transfer (e.g. a virtual try-on model) for store items, in place of the manual drag-and-drop
-- Automatic waist and pose detection (MediaPipe Pose) to auto-align photos
+- Automatic waist detection (MediaPipe Pose), so you don't have to drag the waist line by hand
+- Replace the drawn demo mannequins with a real photo set
 - A third zone for shoes / outerwear layers
 - Cloud sync and sharing fits with friends
 - An iOS build (`npx cap add ios`, needs a Mac)
