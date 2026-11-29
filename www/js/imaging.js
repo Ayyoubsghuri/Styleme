@@ -51,7 +51,7 @@ export function normalise(source, { mirror = false } = {}) {
  *
  * adjust = { dx, dy, scale } nudges the top layer (px in frame space, scale ratio).
  */
-export function compose(ctx, topImg, bottomImg, { topWaist = 0.5, bottomWaist = 0.5, adjust = {}, feather = 28 } = {}) {
+export function compose(ctx, topImg, bottomImg, { topWaist = 0.5, bottomWaist = 0.5, adjust = {}, feather = 10 } = {}) {
   const W = ctx.canvas.width;
   const H = ctx.canvas.height;
   const k = W / FRAME_W;

@@ -866,7 +866,7 @@ async function shopView(view) {
       shopView(view);
     };
     $('#drop', ed).onclick = async () => { const f = await pickFile(); if (f) setProduct(f); };
-    $('#demoP', ed).onclick = async () => setProduct(await demo.renderProduct());
+    $('#demoP', ed).onclick = async () => setProduct(await demo.productPhoto((await db.setting('demoBody')) || 'her'));
     return;
   }
 
@@ -1018,36 +1018,48 @@ async function meView(view) {
 /* ============================================================
    Demo data & boot
    ============================================================ */
-async function loadDemo() {
-  toast('Building demo closet…');
+/** Ask which mannequin body to use, then build that demo closet. */
+function demoSheet() {
+  const { el, close } = sheet(`
+    <h3 class="h-md">Pick a body</h3>
+    <p class="muted small" style="margin:6px 0 16px">The demo closet is shot on one studio mannequin, the same way you'd shoot yourself — same spot, same pose — so every top and bottom lines up.</p>
+    <div class="options">${Object.values(demo.BODY_TYPES).map((b) => `
+      <button class="option" data-body="${b.id}"><span class="tick">${icon.check(12)}</span>
+        <div class="t">${b.label}</div><div class="d">${esc(b.note)}</div>
+        <div class="d" style="color:var(--text)">${demo.CLOSETS[b.id].tops.length} tops · ${demo.CLOSETS[b.id].bottoms.length} bottoms</div>
+      </button>`).join('')}
+    </div>`);
+  $$('[data-body]', el).forEach((b) => (b.onclick = () => { close(); loadDemo(b.dataset.body); }));
+}
+
+async function loadDemo(bodyId) {
+  if (typeof bodyId !== 'string') return demoSheet();
+  const closet = demo.CLOSETS[bodyId];
+  toast('Dressing the mannequin…');
+  // A closet only lines up when every photo shares one body, so replace any previous demo.
+  for (const i of state.items.filter((x) => x.demo)) await db.del('items', i.id);
+  for (const f of state.fits.filter((x) => x.demo)) await db.del('fits', f.id);
+  await db.setting('demoBody', bodyId);
   const now = Date.now();
   const made = { top: [], bottom: [] };
   let n = 0;
-  for (const [type, list, photo] of [['bottom', demo.DEMO_BOTTOMS, demo.demoBottomPhoto], ['top', demo.DEMO_TOPS, demo.demoTopPhoto]]) {
+  for (const [type, list, photo] of [['bottom', closet.bottoms, demo.bottomPhoto], ['top', closet.tops, demo.topPhoto]]) {
     for (const d of list) {
       const item = {
-        id: uid(), type, name: d.name, category: d.category, waist: demo.DEMO_WAIST, owned: true,
-        color: d.look.color, colorName: colorName(d.look.color), img: await photo(d.look), createdAt: now + n++,
+        id: uid(), type, name: d.name, category: d.category, waist: demo.DEMO_WAIST, owned: true, demo: true,
+        color: d.look.color, colorName: colorName(d.look.color), img: await photo(bodyId, d.look), createdAt: now + n++,
       };
       await db.put('items', item);
       made[type].push(item);
     }
   }
-  await db.setting('base', { img: await demo.demoBasePhoto(), waist: demo.DEMO_WAIST, createdAt: now });
+  await db.setting('base', { img: await demo.basePhoto(bodyId), waist: demo.DEMO_WAIST, createdAt: now });
   await load();
   const folder = (name) => state.folders.find((f) => f.name === name)?.id ?? null;
   const T = (name) => made.top.find((i) => i.name === name), B = (name) => made.bottom.find((i) => i.name === name);
-  const fits = [
-    ['Monday Class', 'Essential Tee', 'Indigo Denim', 'School'],
-    ['Lab Day', 'Sky Baby Tee', 'Pleat Skirt', 'School'],
-    ['Leg Day', 'Ash Longsleeve', 'Grey Sweats', 'Gym'],
-    ['Sunday Best', 'ARC Anorak', 'Pleat Skirt', 'Church'],
-    ['After Dark', 'Ember Hoodie', 'Utility Cargo', 'Going Out'],
-    ['All Black', 'Void Hoodie', 'Utility Cargo', 'Going Out'],
-  ];
-  for (const [i, [name, t, b, f]] of fits.entries()) {
+  for (const [i, [name, t, b, f]] of closet.fits.entries()) {
     const thumb = await im.canvasToBlob(await renderFit(T(t), B(b), null, 600));
-    await db.put('fits', { id: uid(), name, topId: T(t).id, bottomId: B(b).id, adjust: { dx: 0, dy: 0, scale: 1 }, folderId: folder(f), thumb, createdAt: now + 100 + i, worn: [] });
+    await db.put('fits', { id: uid(), name, topId: T(t).id, bottomId: B(b).id, adjust: { dx: 0, dy: 0, scale: 1 }, folderId: folder(f), thumb, createdAt: now + 100 + i, worn: [], demo: true });
   }
   await load();
   toast('Demo closet ready');
