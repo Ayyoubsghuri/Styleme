@@ -23,16 +23,38 @@ All photos stay on the device (IndexedDB). There are no accounts and no servers.
 
 It has no build step and no dependencies. Serve the folder over HTTP; the camera needs `localhost` or HTTPS:
 
+### Android app
+
+StyleMe ships as a native Android app (Capacitor 8, package `app.styleme.closet`, Android 7.0+).
+
+**Install:** copy the APK to your phone and open it. You'll have to allow "install unknown apps" for
+your file manager or browser. Every push also builds a fresh APK in GitHub Actions
+(**Actions → Android APK → artifact `StyleMe-debug-apk`**).
+
+**Build it yourself** (needs Node 22, JDK 21 and the Android SDK, i.e. Android Studio):
+
 ```bash
-python3 -m http.server 8000
-# open http://localhost:8000 — tap "Load demo closet" to try it instantly
+npm install
+npm run apk            # syncs www/ into android/ and builds android/app/build/outputs/apk/debug/app-debug.apk
+npx cap open android   # or open the project in Android Studio and press Run
 ```
 
-On a phone, open the HTTPS URL and use **Add to Home Screen**. It's a PWA and works offline.
+**Play Store release:** create a keystore and an `android/keystore.properties` file (both are git-ignored)
+containing `storeFile`, `storePassword`, `keyAlias` and `keyPassword`. Then run `npm run apk:release` to get a
+signed APK and an AAB.
+
+**App icon / splash:** edit `scripts/render-assets.cjs`, then run
+`node scripts/render-assets.cjs && npx capacitor-assets generate --android`.
+
+### Web / PWA
+
+```bash
+npm run serve          # http://localhost:8000 — tap "Load demo closet" to try it instantly
+```
 
 ## How the splice works
 
-Every photo is cover-cropped to the same 768×1024 frame (`js/imaging.js → normalise`).
+Every photo is cover-cropped to the same 768×1024 frame (`www/js/imaging.js → normalise`).
 Each item stores a `waist` ratio. In `compose()` the bottom photo is the base. The top photo
 is shifted so its waist lands on the bottom photo's waist, then faded out across a soft
 seam. Results depend on taking photos from the same spot, in the same pose. The camera
@@ -41,14 +63,18 @@ outline, the ghost overlay and the per-fit alignment sliders help with that.
 ## Code map
 
 ```
-index.html            app shell
-styles.css            design system (dark, mono display type, glass pills)
-js/app.js             router + all screens
-js/imaging.js         normalise / compose / cutout / colour detection
-js/db.js              IndexedDB wrapper
-js/demo.js            procedural demo closet + demo product
-js/icons.js           line icons
-sw.js, manifest       offline PWA
+www/index.html            app shell
+www/styles.css            design system (dark, mono display type, glass pills)
+www/js/app.js             router + all screens + Android back button
+www/js/imaging.js         normalise / compose / cutout / colour detection
+www/js/db.js              IndexedDB wrapper
+www/js/demo.js            procedural demo closet + demo product
+www/js/icons.js           line icons
+www/fonts/                bundled fonts (offline)
+www/sw.js, manifest       offline PWA (web only)
+android/                  native Android project (Capacitor)
+assets/                   icon + splash sources
+scripts/                  font + icon generators
 ```
 
 ## Next steps
@@ -57,4 +83,4 @@ sw.js, manifest       offline PWA
 - Automatic waist and pose detection (MediaPipe Pose) to auto-align photos
 - A third zone for shoes / outerwear layers
 - Cloud sync and sharing fits with friends
-- A native wrapper (Capacitor) for the App Store and Play Store
+- An iOS build (`npx cap add ios`, needs a Mac)

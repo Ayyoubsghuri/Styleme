@@ -1062,7 +1062,29 @@ async function boot() {
   await load();
   window.addEventListener('hashchange', render);
   render();
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (isNative) setupAndroid();
+  else if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+
+/* ---------- Android (Capacitor) ---------- */
+const Cap = window.Capacitor;
+const isNative = !!Cap?.isNativePlatform?.();
+
+function setupAndroid() {
+  document.documentElement.classList.add('native');
+  const App = Cap.Plugins?.App;
+  if (!App) return;
+  // Hardware back: close an open sheet → leave the camera → go back a screen → exit from home.
+  App.addListener('backButton', () => {
+    const scrim = $('.scrim');
+    if (scrim) return scrim.click();
+    const capture = $('.capture #x');
+    if (capture) return capture.click();
+    const atHome = ['', '#', '#/'].includes(location.hash);
+    if (atHome) App.exitApp();
+    else if (history.length > 1) history.back();
+    else go('#/');
+  });
 }
 
 boot();
